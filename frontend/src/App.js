@@ -30,6 +30,8 @@ import DashboardPage from './DashboardPage';
 import ColdToNurtureModal from './ColdToNurtureModal';
 import AppMenu from './AppMenu';
 import SalesforceValidationModal from './SalesforceValidationModal';
+import SfCheckExportModal from './SfCheckExportModal';
+import SfFileExportModal from './SfFileExportModal';
 import SfOwnerImportModal from './SfOwnerImportModal';
 import CompanyResearchModal from './CompanyResearchModal';
 import { findDuplicate, findDuplicates } from './dupeUtils';
@@ -79,7 +81,10 @@ function App() {
   const [dashboardMetrics, setDashboardMetrics] = useState(null);
   const [coldToNurtureContact, setColdToNurtureContact] = useState(null);
   const [selectedContactForOC, setSelectedContactForOC] = useState(null);
+  const [selectedContactIds, setSelectedContactIds] = useState([]);
   const [salesforceValidationErrors, setSalesforceValidationErrors] = useState(null);
+  const [showSfCheckExportModal, setShowSfCheckExportModal] = useState(false);
+  const [showSfFileExportModal, setShowSfFileExportModal] = useState(false);
   const [showSfOwnerImportModal, setShowSfOwnerImportModal] = useState(false);
   const [companyResearchData, setCompanyResearchData] = useState(null);
 
@@ -471,6 +476,7 @@ function App() {
 
   // Track selected contact for Cold→Nurture button visibility
   const handleContactSelectionChange = useCallback((selectedIds) => {
+    setSelectedContactIds(selectedIds);
     if (selectedIds.length === 1) {
       const contact = contacts.find(c => c.id === selectedIds[0]);
       setSelectedContactForOC(contact || null);
@@ -621,7 +627,30 @@ function App() {
     return now.toISOString().replace(/[:.]/g, '-').slice(0, -5);
   };
 
-  const handleSalesforceExport = useCallback((contactsToExport) => {
+  const handleSalesforceExport = useCallback((filterType) => {
+    let contactsToExport;
+
+    switch (filterType) {
+      case 'selected':
+        if (selectedContactIds.length === 0) {
+          alert('No contacts selected. Please select contacts in the grid first.');
+          return;
+        }
+        const selectedIdsSet = new Set(selectedContactIds);
+        contactsToExport = contacts.filter(c => selectedIdsSet.has(c.id));
+        break;
+      case 'all':
+        contactsToExport = contacts;
+        break;
+      default:
+        return;
+    }
+
+    if (contactsToExport.length === 0) {
+      alert('No contacts to export.');
+      return;
+    }
+
     const errors = validateContactsForSalesforce(contactsToExport);
     if (errors.length > 0) {
       setSalesforceValidationErrors(errors);
@@ -631,7 +660,7 @@ function App() {
     const timestamp = getEasternTimestamp();
     const filename = `salesforce_contacts_${timestamp}`;
     downloadSalesforceCsv(contactsToExport, filename);
-  }, []);
+  }, [contacts, selectedContactIds]);
 
   const handleSalesforceExportToday = useCallback(() => {
     const today = getTodayDateString();
@@ -686,25 +715,45 @@ function App() {
     downloadSalesforceCsv(weekContacts, filename);
   }, [contacts]);
 
-  const handleSfCheckExport = useCallback(() => {
-    const scope = window.confirm(
-      'Click OK to export only contacts with NULL owner status.\n' +
-      'Click Cancel to export ALL contacts.'
-    );
+  const handleSfCheckExport = useCallback((filterType) => {
+    let contactsToExport;
+    let filterLabel;
 
-    const contactsToExport = scope
-      ? contacts.filter(c => c.sf_owner_status === null || c.sf_owner_status === '')
-      : contacts;
+    switch (filterType) {
+      case 'selected':
+        if (selectedContactIds.length === 0) {
+          alert('No contacts selected. Please select contacts in the grid first.');
+          return;
+        }
+        const selectedIdsSet = new Set(selectedContactIds);
+        contactsToExport = contacts.filter(c => selectedIdsSet.has(c.id));
+        filterLabel = 'selected';
+        break;
+      case 'nisf':
+        contactsToExport = contacts.filter(c => c.sf_owner_status === 'NISF');
+        filterLabel = 'NISF';
+        break;
+      case 'unchecked':
+        contactsToExport = contacts.filter(c => !c.sf_owner_status || c.sf_owner_status === '');
+        filterLabel = 'unchecked';
+        break;
+      case 'all':
+        contactsToExport = contacts;
+        filterLabel = 'all';
+        break;
+      default:
+        return;
+    }
 
     if (contactsToExport.length === 0) {
-      alert(scope ? 'No contacts with NULL owner status.' : 'No contacts to export.');
+      alert(`No contacts to export for filter: ${filterLabel}`);
       return;
     }
 
     const timestamp = getEasternTimestamp();
-    const filename = `sfcheck_${timestamp}`;
+    const filename = `sfcheck_${filterLabel}_${timestamp}`;
     downloadSfCheckCsv(contactsToExport, filename);
-  }, [contacts]);
+  }, [contacts, selectedContactIds]);
 
   const handleSfOwnerImport = useCallback(async (updates) => {
     try {
@@ -788,6 +837,15 @@ function App() {
             <button className={tab === 'reports' ? 'tab active' : 'tab'} onClick={() => setTab('reports')}>Reports</button>
           </div>
           <div className="app-bar-right">
+            {tab === 'contacts' && contacts.length > 0 && (
+              <button
+                className="cto-filter-btn"
+                onClick={() => setShowSfFileExportModal(true)}
+                title="Export contacts for Salesforce upload"
+              >
+                SF file
+              </button>
+            )}
             <AppMenu
               tab={tab}
               onNavigate={setTab}
@@ -806,7 +864,7 @@ function App() {
               onPageBackward={handleMenuPageBackward}
               onSalesforceExportToday={handleSalesforceExportToday}
               onSalesforceExportWeek={handleSalesforceExportWeek}
-              onSfCheckExport={handleSfCheckExport}
+              onSfCheckExport={() => setShowSfCheckExportModal(true)}
               onSfOwnerImport={() => setShowSfOwnerImportModal(true)}
             />
             {showColdToNurtureBtn && (
@@ -914,7 +972,6 @@ function App() {
               onNewActivity={handleNewActivityForContact}
               onLinkedInUpdate={(contact) => setLinkedInUpdateContact(contact)}
               onSelectionChange={handleContactSelectionChange}
-              onSalesforceExport={handleSalesforceExport}
               onResearchCompany={handleResearchCompany}
               quickFilterText={quickFilterText}
             />
@@ -1073,6 +1130,19 @@ function App() {
           <SalesforceValidationModal
             errors={salesforceValidationErrors}
             onClose={() => setSalesforceValidationErrors(null)}
+          />
+        )}
+        {showSfCheckExportModal && (
+          <SfCheckExportModal
+            onClose={() => setShowSfCheckExportModal(false)}
+            onExport={handleSfCheckExport}
+          />
+        )}
+        {showSfFileExportModal && (
+          <SfFileExportModal
+            onClose={() => setShowSfFileExportModal(false)}
+            onExport={handleSalesforceExport}
+            hasSelection={selectedContactIds.length > 0}
           />
         )}
         {showSfOwnerImportModal && (

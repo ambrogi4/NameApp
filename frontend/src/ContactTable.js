@@ -4,8 +4,9 @@ import { themeBalham } from 'ag-grid-community';
 import { CONTACT_FIELDS, OUTREACH_CATEGORIES, isPinnedRow, createEmptyRow, copyRowsToClipboard } from './gridUtils';
 import SetFilter from './SetFilter';
 import TagModal from './TagModal';
+import SelectionHeaderComponent from './SelectionHeaderComponent';
 
-const ContactTable = forwardRef(function ContactTable({ contacts, onUpdateContact, onCreateContact, onPasteRows, onDeleteBatch, onNewActivity, onLinkedInUpdate, onSelectionChange, onSalesforceExport, onResearchCompany, quickFilterText, lookupMode, onDismiss }, ref) {
+const ContactTable = forwardRef(function ContactTable({ contacts, onUpdateContact, onCreateContact, onPasteRows, onDeleteBatch, onNewActivity, onLinkedInUpdate, onSelectionChange, onResearchCompany, quickFilterText, lookupMode, onDismiss }, ref) {
   const gridRef = useRef(null);
 
   useImperativeHandle(ref, () => ({
@@ -171,7 +172,7 @@ const ContactTable = forwardRef(function ContactTable({ contacts, onUpdateContac
   const columnDefs = useMemo(() => [
     {
       checkboxSelection: true,
-      headerCheckboxSelection: true,
+      headerComponent: SelectionHeaderComponent,
       width: 50,
       pinned: 'left',
       sortable: false,
@@ -219,7 +220,28 @@ const ContactTable = forwardRef(function ContactTable({ contacts, onUpdateContac
           cellEditor: 'agSelectCellEditor',
           cellEditorParams: { values: ['', ...OUTREACH_CATEGORIES] },
         },
-        { field: 'tags', width: 120, editable: true },
+        {
+          field: 'tags',
+          width: 120,
+          editable: true,
+          filterParams: {
+            enhancedMode: true,
+            onApply: () => {
+              // Close the filter panel
+              gridRef.current?.api?.hidePopupMenu?.();
+            },
+            onSelectFiltered: () => {
+              // Select all filtered/visible records (same as "S" checkbox)
+              const api = gridRef.current?.api;
+              if (!api) return;
+              api.forEachNodeAfterFilter((node) => {
+                if (!node.rowPinned) {
+                  node.setSelected(true);
+                }
+              });
+            },
+          },
+        },
         { field: 'education', width: 120, editable: true, columnGroupShow: 'open' },
         { field: 'comment', width: 160, editable: true, columnGroupShow: 'open' },
         { field: 'photo_url', headerName: 'Photo URL', width: 140, editable: true, columnGroupShow: 'open' },
@@ -577,23 +599,6 @@ const ContactTable = forwardRef(function ContactTable({ contacts, onUpdateContac
               }}
             >
               Delete Selected ({selectedRows.length})
-            </button>
-          )}
-          {selectedRows.length > 0 && (
-            <button
-              onClick={() => onSalesforceExport(selectedContacts)}
-              style={{
-                marginLeft: 'auto',
-                backgroundColor: '#9e9e9e',
-                color: 'white',
-                padding: '6px 12px',
-                border: 'none',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                fontSize: '14px'
-              }}
-            >
-              SF file
             </button>
           )}
         </div>

@@ -146,6 +146,11 @@ export default function SetFilter({ model: rawModel, onModelChange, api, getValu
   const [search, setSearch] = useState('');
   const searchRef = useRef(null);
 
+  // Enhanced mode for tags column
+  const enhancedMode = colDef?.filterParams?.enhancedMode || false;
+  const onApply = colDef?.filterParams?.onApply;
+  const onSelectFiltered = colDef?.filterParams?.onSelectFiltered;
+
   // Collect raw values from all rows (runs each render; panel is short-lived)
   const rawValues = [];
   api.forEachNode((node) => {
@@ -231,6 +236,22 @@ export default function SetFilter({ model: rawModel, onModelChange, api, getValu
     ? strValues.filter(v => (rawToDisplay[v] || v).toLowerCase().includes(search.toLowerCase()))
     : strValues;
 
+  // Enhanced mode: auto-select matching values when searching
+  const handleSearchChange = (newSearch) => {
+    setSearch(newSearch);
+
+    if (enhancedMode && newSearch.trim()) {
+      // Auto-clear previous selections and auto-select all matching values
+      const matching = strValues.filter(v =>
+        (rawToDisplay[v] || v).toLowerCase().includes(newSearch.toLowerCase())
+      );
+      emitModel(model?.condition ?? null, matching.length > 0 ? matching : []);
+    } else if (enhancedMode && !newSearch.trim()) {
+      // Clear search → select all
+      emitModel(model?.condition ?? null, null);
+    }
+  };
+
   const blanksLabel = '(Blanks)';
   const blanksVisible = !search || blanksLabel.toLowerCase().includes(search.toLowerCase());
   const blanksChecked = !isValuesActive || selected.has('');
@@ -261,6 +282,28 @@ export default function SetFilter({ model: rawModel, onModelChange, api, getValu
     } else {
       emitModel(model?.condition ?? null, [...model.values, '']);
     }
+  };
+
+  // Enhanced mode: keyboard shortcuts
+  const handleKeyDown = (e) => {
+    if (!enhancedMode) return;
+
+    if (e.key === 'Enter') {
+      if (e.shiftKey) {
+        // Shift+Enter: Apply and select filtered records
+        e.preventDefault();
+        if (onSelectFiltered) onSelectFiltered();
+        if (onApply) onApply();
+      } else {
+        // Enter: Just apply (close panel)
+        e.preventDefault();
+        if (onApply) onApply();
+      }
+    }
+  };
+
+  const handleApplyClick = () => {
+    if (onApply) onApply();
   };
 
   // ── Render helpers ──────────────────────────────────────────────────────────
@@ -327,7 +370,8 @@ export default function SetFilter({ model: rawModel, onModelChange, api, getValu
         type="text"
         placeholder="Search..."
         value={search}
-        onChange={(e) => setSearch(e.target.value)}
+        onChange={(e) => enhancedMode ? handleSearchChange(e.target.value) : setSearch(e.target.value)}
+        onKeyDown={handleKeyDown}
         style={{ ...inp, marginBottom: 4 }}
       />
       <div style={{ overflowY: 'auto', flex: 1 }}>
@@ -354,6 +398,28 @@ export default function SetFilter({ model: rawModel, onModelChange, api, getValu
           </label>
         ))}
       </div>
+
+      {/* Enhanced mode: Apply button */}
+      {enhancedMode && (
+        <button
+          onClick={handleApplyClick}
+          style={{
+            marginTop: 8,
+            padding: '6px 12px',
+            backgroundColor: '#4CAF50',
+            color: 'white',
+            border: 'none',
+            borderRadius: '4px',
+            cursor: 'pointer',
+            fontSize: 12,
+            fontWeight: 'bold',
+            width: '100%',
+          }}
+          title="Apply filter (Enter) or Apply + Select (Shift+Enter)"
+        >
+          Apply
+        </button>
+      )}
 
     </div>
   );
