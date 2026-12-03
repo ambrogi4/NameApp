@@ -67,7 +67,7 @@ function escapeCsvField(value) {
  * @returns {string} CSV content with headers
  */
 export function generateSalesforceCsv(contacts) {
-  const headers = ['first', 'last', 'title', 'firm', 'email', 'LinkedIn', 'Country', 'mycrm_id'];
+  const headers = ['first', 'last', 'title', 'firm', 'source', 'email', 'LinkedIn', 'Country', 'mycrm_id'];
   const csvRows = [headers.join(',')];
 
   for (const contact of contacts) {
@@ -76,6 +76,7 @@ export function generateSalesforceCsv(contacts) {
       escapeCsvField(contact.last || ''),
       escapeCsvField(contact.title || ''),
       escapeCsvField(contact.firm || ''),
+      escapeCsvField(contact.source || ''),
       escapeCsvField(contact.email || ''),
       escapeCsvField(contact.li_url || ''),
       escapeCsvField(contact.country || ''),

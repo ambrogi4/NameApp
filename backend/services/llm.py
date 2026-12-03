@@ -35,7 +35,7 @@ def call_claude(system_prompt, user_content, max_tokens=500):
     client = get_claude_client()
 
     response = client.messages.create(
-        model='claude-haiku-4-5-20251001',
+        model='claude-sonnet-5-5',
         max_tokens=max_tokens,
         system=system_prompt,
         messages=[{'role': 'user', 'content': user_content}],
